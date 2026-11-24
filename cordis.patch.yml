@@ -1,0 +1,40 @@
+# dsh-ocgo-turbo 的装载层。
+#
+# 只插入一行宿主插件；所有可调参数都在这里，改完重启 dsh web 生效。
+# provider 名必须与 profile 里 `llm-pi-ai` 的路由 key 一致（默认 opencode-go）。
+- insert:
+    - id: ocgo-turbo
+      name: 'dsh-ocgo-turbo'
+      config:
+        providers: [opencode-go]
+        apiKeyRef: OPENCODE_API_KEY
+        baseURL: https://opencode.ai/inference/go/v1
+        sessionAffinity: true
+        # 同一账号同时最多几条流。串行化并发能显著减少「速度忽高忽低」；
+        # 0 = 不限。
+        concurrency: 3
+        # 可选：请求逐块转发（Accept: text/event-stream、identity 编码、禁用代理缓冲）。
+        # 本机 A/B 未证明稳定收益；只有卡片出现「整段下发」提示时再打开。
+        streamFlush: false
+        stall:
+          # 首块超时：45s 内没有任何 chunk 就中止，转成可重试的 TIMEOUT。
+          # 本机实测首块常到 5~22s（网关排队），别设太紧。
+          # 0 = 关闭。
+          abortMs: 45000
+          # 块间隔超过 3s 记一次卡顿（只统计，不中止）。
+          gapMs: 3000
+        retry:
+          enabled: true
+          # 2s → 5s → 15s → 30s → 1m → 2m → 5m，之后保持 5m 间隔
+          delaysMs: [2000, 5000, 15000, 30000, 60000, 120000, 300000]
+          # 0 表示不限次数（会一直重试到成功或用户取消）
+          maxAttempts: 20
+          codes: [RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT, EMPTY_RESPONSE]
+        quota:
+          enabled: true
+          cacheSeconds: 45
+          minRefreshSeconds: 5
+        ring:
+          enabled: true
+          pollSeconds: 60
+          showStats: true

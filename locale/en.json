@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "OpenCode Go Turbo",
+    "description": "Session affinity, prompt-cache and first-token telemetry, periodic long-tail retries, and a 5-hour / weekly / monthly quota ring for OpenCode Go.",
+    "detail": "docs/DETAIL.md"
+  },
+  "rolling": "5 hours",
+  "weekly": "Weekly",
+  "monthly": "Monthly"
+}

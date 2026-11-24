@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "OpenCode Go 加速器",
+    "description": "为 OpenCode Go 订阅补上会话亲和、prompt 缓存与首字延迟观测、长尾定期重试，以及 5 小时 / 每周 / 每月余量环。",
+    "detail": "docs/DETAIL.md"
+  },
+  "rolling": "5 小时",
+  "weekly": "每周",
+  "monthly": "每月"
+}
