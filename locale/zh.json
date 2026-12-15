@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "OpenCode Go 加速器",
-    "description": "为 OpenCode Go 订阅补上会话亲和、prompt 缓存与首字延迟观测、长尾定期重试，以及 5 小时 / 每周 / 每月余量环。",
+    "title": "OpenCode Go Turbo",
+    "description": "OpenCode Go 的本地加速层：给缺会话头的辅助调用补稳定 id、归一工具顺序、分车道限流、首块看门狗和长尾定期重试；输入栏下方显示 5 小时 / 每周 / 每月余量，点开浮层看重置倒计时、重试与 Go 专属的前缀诊断。它不注册 provider、不改模型目录、不管账号。",
     "detail": "docs/DETAIL.md"
   },
   "rolling": "5 小时",

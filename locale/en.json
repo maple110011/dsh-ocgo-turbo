@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "OpenCode Go Turbo",
-    "description": "Session affinity, prompt-cache and first-token telemetry, periodic long-tail retries, and a 5-hour / weekly / monthly quota ring for OpenCode Go.",
+    "description": "A local acceleration layer for OpenCode Go: stable ids for session-less helper calls, tool-order normalization, per-lane concurrency gate, first-chunk watchdog and periodic long-tail retries. The composer badge shows the 5-hour / weekly / monthly remaining quota; open its floating detail for reset countdowns, retries and Go-specific prefix diagnostics. It does not register a provider, manage accounts or replace the model catalog.",
     "detail": "docs/DETAIL.md"
   },
   "rolling": "5 hours",

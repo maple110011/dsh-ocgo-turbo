@@ -1,22 +1,24 @@
 /**
- * dsh-ocgo-turbo 浏览器侧：输入栏下方的一枚「余量环」。
+ * dsh-ocgo-turbo 浏览器侧：输入栏下方的「Turbo 加速读数」。
  *
  * 数据全部来自宿主的只读接口 `/ocgo-turbo/state`，浏览器拿不到密钥。
- * 折叠时是一枚三环小徽章（外=5h、中=周、内=月，剩余量），展开后是
- * 三条余量、缓存命中率/首字延迟，以及正在进行的定期重试。
+ * 折叠时显示本会话的缓存命中 / 首字 / 速度，以及正在进行的定期重试；
+ * 三个额度窗口收进展开卡片，不占折叠态的位置（避免变成又一个额度胶囊）。
  */
 window.__ModuleLoader__.load({
   id: 'dsh-ocgo-turbo',
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useCallback, useEffect, useMemo, useRef, useState } = React
+    const { useCallback, useEffect, useRef, useState } = React
 
     const NS = 'ocgo-turbo'
     const ENDPOINT = '/ocgo-turbo/state'
 
     const ZH = {
-      title: 'OpenCode Go 余量',
+      title: 'OpenCode Go Turbo',
+      brand: 'Turbo',
+      quotaShort: '余量',
       rolling: '5 小时',
       weekly: '每周',
       monthly: '每月',
@@ -31,6 +33,13 @@ window.__ModuleLoader__.load({
       stallNote: '本会话有 {stalls} 次 >3s 的流停顿，首块超时中止 {aborts} 次；持续出现多半是网络或网关排队。',
       bufferedNote: '本会话有 {n} 次流被整段下发（块很少、一次吐完）：多半是代理/网关缓冲了 SSE，不是上游慢。',
       prefix: '前缀',
+      repaid: '重付',
+      repaidNote: '前缀变动让 {n} token 没吃到缓存（工具 {tools} / 系统 {system} / 历史 {history} / 顺序 {order}）；顺序项已由插件排序抹平。',
+      lastChange: '上次前缀变动：{text}',
+      addedTools: '新增 {names}',
+      removedTools: '移除 {names}',
+      changedTools: '改动 {names}',
+      systemChanged: 'system 变了',
       requests: '次请求',
       retryActive: '正在重试',
       attempt: '第 {n} 次',
@@ -44,11 +53,11 @@ window.__ModuleLoader__.load({
       updatedNow: '刚刚更新',
       justNow: '刚刚',
       close: '收起',
-      expand: '展开 OpenCode Go 余量',
+      expand: '展开 OpenCode Go Turbo 详情',
       sessionStats: '本会话',
       sessionScope: '本会话（Go · 自装载）',
       globalStats: '本机累计（Go）',
-      cacheNote: '输入栏的「缓存命中」是整段会话、含所有模型，从会话开始算；此处只统计 OpenCode Go，且从插件装载起算。',
+      cacheNote: 'DSH 输入栏的「缓存命中」是整段会话、含所有模型，从会话开始算；此处只统计 OpenCode Go，且从插件装载起算。',
       empty: '尚无请求',
       day: '天',
       hour: '小时',
@@ -58,7 +67,9 @@ window.__ModuleLoader__.load({
     }
 
     const EN = {
-      title: 'OpenCode Go quota',
+      title: 'OpenCode Go Turbo',
+      brand: 'Turbo',
+      quotaShort: 'Quota',
       rolling: '5 hours',
       weekly: 'Weekly',
       monthly: 'Monthly',
@@ -73,6 +84,13 @@ window.__ModuleLoader__.load({
       stallNote: '{stalls} stream stall(s) over 3s in this session, {aborts} first-token abort(s); repeated stalls usually mean network or gateway queueing.',
       bufferedNote: '{n} stream(s) were delivered in one burst (very few chunks): a proxy or gateway buffered the SSE, the upstream was not slow.',
       prefix: 'Prefix',
+      repaid: 'Repaid',
+      repaidNote: '{n} prompt tokens missed the cache because the prefix changed (tools {tools} / system {system} / history {history} / order {order}); order-only cases are already healed by tool sorting.',
+      lastChange: 'Last prefix change: {text}',
+      addedTools: 'added {names}',
+      removedTools: 'removed {names}',
+      changedTools: 'changed {names}',
+      systemChanged: 'system changed',
       requests: 'requests',
       retryActive: 'Retrying',
       attempt: 'attempt {n}',
@@ -86,11 +104,11 @@ window.__ModuleLoader__.load({
       updatedNow: 'updated just now',
       justNow: 'just now',
       close: 'Collapse',
-      expand: 'Expand OpenCode Go quota',
+      expand: 'Expand OpenCode Go Turbo details',
       sessionStats: 'This session',
       sessionScope: 'This session (Go, since load)',
       globalStats: 'This machine (Go)',
-      cacheNote: 'The composer cache-hit pill covers the whole session across every model; this card covers OpenCode Go only, since the plugin loaded.',
+      cacheNote: 'The cache-hit reading in the DSH composer covers the whole session across every model; this card covers OpenCode Go only, since the plugin loaded.',
       empty: 'No requests yet',
       day: 'd',
       hour: 'h',
@@ -102,16 +120,24 @@ window.__ModuleLoader__.load({
     const CSS = `
 .ot-root{position:relative;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.4;color:var(--dsw-alias-label-secondary)}
 .ot-row{display:flex;align-items:center;gap:8px}
-.ot-pill{display:inline-flex;align-items:center;gap:7px;padding:3px 9px 3px 6px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;line-height:18px;transition:border-color .15s ease,background .15s ease}
-.ot-pill:hover{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2)}
+.ot-pill{display:inline-flex;align-items:center;gap:7px;padding:3px 9px 3px 7px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);border-left-width:3px;border-left-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;line-height:18px;transition:border-color .15s ease,background .15s ease}
+.ot-pill:hover{border-top-color:var(--dsw-alias-border-l2);border-right-color:var(--dsw-alias-border-l2);border-bottom-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2)}
+.ot-pill[data-level="warn"]{border-left-color:var(--dsw-alias-state-warn-primary)}
+.ot-pill[data-level="critical"]{border-left-color:var(--dsw-alias-state-error-primary)}
+.ot-pill[data-level="unknown"]{border-left-color:var(--dsw-alias-label-tertiary)}
 .ot-pill[data-open="true"]{border-color:var(--dsw-alias-brand-primary)}
 .ot-pill:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
-.ot-numbers{display:inline-flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
-.ot-numbers b{color:var(--dsw-alias-label-primary);font-weight:600}
+.ot-brand{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-label-primary);font-weight:600;letter-spacing:.01em}
+.ot-mark{color:var(--dsw-alias-brand-primary)}
+.ot-metric{display:inline-flex;align-items:baseline;gap:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ot-metric .ot-mlabel{font-size:11px;opacity:.68}
+.ot-metric .ot-mvalue{color:var(--dsw-alias-label-primary);font-weight:600}
 .ot-sep{opacity:.45}
-.ot-unit{font-size:11px;opacity:.8}
 .ot-caret{opacity:.55;font-size:10px}
-.ot-card{width:100%;max-width:420px;padding:10px 12px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;gap:8px;box-shadow:0 4px 16px rgb(0 0 0 / 8%)}
+.ot-card{position:absolute;left:50%;bottom:calc(100% + 10px);z-index:80;width:min(420px, calc(100vw - 24px));max-width:420px;padding:12px 14px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;gap:8px;box-shadow:0 12px 32px rgb(0 0 0 / 14%), 0 2px 8px rgb(0 0 0 / 8%);transform-origin:50% 100%;opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%, 6px) scale(.98);transition:opacity .16s ease, transform .2s cubic-bezier(.2,.8,.2,1), visibility 0s linear .2s}
+.ot-card[data-open="true"]{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0) scale(1);transition:opacity .16s ease, transform .2s cubic-bezier(.2,.8,.2,1), visibility 0s}
+.ot-card::after{content:'';position:absolute;left:50%;bottom:-6px;width:10px;height:10px;background:var(--dsw-alias-bg-layer-1);border-right:1px solid var(--dsw-alias-border-l2);border-bottom:1px solid var(--dsw-alias-border-l2);transform:translateX(-50%) rotate(45deg)}
+@media (prefers-reduced-motion:reduce){.ot-card,.ot-card[data-open="true"]{transition:none}}
 .ot-head{display:flex;align-items:center;gap:8px}
 .ot-title{color:var(--dsw-alias-label-primary);font-weight:600}
 .ot-age{margin-left:auto;font-size:11px;opacity:.65}
@@ -142,6 +168,17 @@ window.__ModuleLoader__.load({
 
     const WINDOW_KEYS = ['rolling', 'weekly', 'monthly']
 
+    /** 把 lastChange 拼成一句人话：变化类型 + 具体工具名（只到名字，不含正文）。 */
+    function changeText(change, t) {
+      const parts = []
+      if (change.added?.length) parts.push(t('addedTools', { names: change.added.join(', ') }))
+      if (change.removed?.length) parts.push(t('removedTools', { names: change.removed.join(', ') }))
+      if (change.changed?.length) parts.push(t('changedTools', { names: change.changed.join(', ') }))
+      if (change.systemChanged === true) parts.push(t('systemChanged'))
+      if (change.orderOnly === true) parts.push('order-only')
+      return parts.length > 0 ? parts.join('; ') : change.kind
+    }
+
     function level(remainingPercent) {
       if (typeof remainingPercent !== 'number') return 'unknown'
       if (remainingPercent <= 15) return 'critical'
@@ -171,50 +208,17 @@ window.__ModuleLoader__.load({
       return shortDuration(delta, t)
     }
 
-    function Ring({ windows, size = 20 }) {
-      const s = size
-      const center = s / 2
-      const rings = [
-        { key: 'rolling', r: center - 2.0, stroke: 2.0 },
-        { key: 'weekly', r: center - 5.0, stroke: 1.8 },
-        { key: 'monthly', r: center - 7.8, stroke: 1.5 },
-      ]
-      const arcs = rings.map(({ key, r, stroke }) => {
-        const win = windows?.[key]
-        const remainingPercent = win === undefined || win === null ? null : win.remainingPercent
-        const circumference = 2 * Math.PI * r
-        const fraction = remainingPercent === null ? 0 : Math.max(0, Math.min(100, remainingPercent)) / 100
-        return h('circle', {
-          key,
-          cx: center,
-          cy: center,
-          r,
-          fill: 'none',
-          stroke: 'var(--dsw-alias-border-l1)',
-          strokeWidth: stroke,
-        }, h('circle', {
-          cx: center,
-          cy: center,
-          r,
-          fill: 'none',
-          stroke: 'var(--dsw-alias-brand-primary)',
-          strokeWidth: stroke,
-          strokeLinecap: 'round',
-          strokeDasharray: `${(circumference * fraction).toFixed(2)} ${circumference.toFixed(2)}`,
-          transform: `rotate(-90 ${center} ${center})`,
-          style: {
-            stroke: level(remainingPercent) === 'critical'
-              ? 'var(--dsw-alias-state-error-primary)'
-              : level(remainingPercent) === 'warn'
-                ? 'var(--dsw-alias-state-warn-primary)'
-                : 'var(--dsw-alias-state-success-primary)',
-          },
-        }))
-      })
+    /** 三段前向速度标：与插件图标同源，不借用别的插件常见的环形/柱状额度图标。 */
+    function TurboMark({ size = 16 }) {
       return h('svg', {
-        width: s, height: s, viewBox: `0 0 ${s} ${s}`, 'aria-hidden': 'true',
-        style: { display: 'block', flex: 'none' },
-      }, arcs)
+        width: size, height: size, viewBox: '0 0 36 36', 'aria-hidden': 'true',
+        className: 'ot-mark', style: { display: 'block', flex: 'none' },
+      }, h('g', {
+        fill: 'none', stroke: 'currentColor', strokeWidth: 3.6, strokeLinecap: 'round', strokeLinejoin: 'round',
+      },
+      h('path', { d: 'M5 9 L14 18 L5 27', opacity: 1 }),
+      h('path', { d: 'M13 9 L22 18 L13 27', opacity: 0.66 }),
+      h('path', { d: 'M21 9 L30 18 L21 27', opacity: 0.38 })))
     }
 
     function useQuotaState() {
@@ -250,7 +254,7 @@ window.__ModuleLoader__.load({
       return { state, error, loading, load }
     }
 
-    function TurboRing(props) {
+    function TurboMeter(props) {
       const t = props.t || (key => key)
       const sessionId = props.sessionId ?? props.session?.id ?? ''
       const { state, error, loading, load } = useQuotaState()
@@ -303,16 +307,6 @@ window.__ModuleLoader__.load({
       }, [open])
 
       const windows = state?.quota?.windows ?? null
-      const bottleneck = useMemo(() => {
-        if (windows === null) return null
-        let worst = null
-        for (const key of WINDOW_KEYS) {
-          const win = windows[key]
-          if (win === null || win === undefined) continue
-          if (worst === null || win.remainingPercent < worst.remainingPercent) worst = { key, ...win }
-        }
-        return worst
-      }, [windows])
 
       if (state !== null && state.ring?.enabled === false) return null
 
@@ -334,13 +328,15 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const pillNumbers = windows === null
-        ? h('span', { className: 'ot-numbers' }, h('span', { className: 'ot-unit' }, 'Go'), h('b', {}, '—'))
-        : WINDOW_KEYS.map((key, index) => h(React.Fragment, { key }, index > 0
-          ? h('span', { className: 'ot-sep' }, '·')
-          : null, h('span', { className: 'ot-numbers' },
-          h('span', { className: 'ot-unit' }, t(key)),
-          h('b', {}, pct(windows[key]?.remainingPercent)))))
+      // 折叠态只显示三个额度窗口的剩余百分比；缓存命中/速度在 DSH 输入栏已有，不再重复。
+      // 点击后展开的细节框是一个浮层，脱离文档流，不会把输入区顶高。
+      const quotaTitle = windows === null
+        ? t('unavailable')
+        : WINDOW_KEYS.map(key => `${t(key)} ${pct(windows[key]?.remainingPercent)} ${t('remaining')}`).join(' · ')
+      const quotaReadout = windows === null
+        ? [{ key: 'quota', label: t('quotaShort'), value: '—' }]
+        : WINDOW_KEYS.map(key => ({ key, label: t(key), value: pct(windows[key]?.remainingPercent) }))
+      const health = activeRetry !== null ? 'warn' : state?.patched === false ? 'critical' : 'ok'
 
       return h('div', { className: 'ot-root', ref: rootRef },
         h('style', {}, CSS),
@@ -349,21 +345,25 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'ot-pill',
             'data-open': String(open),
+            'data-level': health,
             'aria-expanded': open,
             'aria-label': t('expand'),
-            title: windows === null
-              ? t('unavailable')
-              : WINDOW_KEYS.map(key => `${t(key)} ${pct(windows[key]?.remainingPercent)} ${t('remaining')}`).join(' · '),
+            title: `${t('title')} — ${quotaTitle}`,
             onClick: () => setOpen(value => !value),
           },
-          h(Ring, { windows }),
-          pillNumbers,
+          h(TurboMark, { size: 16 }),
+          h('span', { className: 'ot-brand' }, t('brand')),
+          h('span', { className: 'ot-sep' }, '·'),
+          quotaReadout.map((item, index) => h(React.Fragment, { key: item.key },
+            index > 0 ? h('span', { className: 'ot-sep' }, '·') : null,
+            h('span', { className: 'ot-metric' },
+              h('span', { className: 'ot-mlabel' }, item.label),
+              h('span', { className: 'ot-mvalue' }, item.value)))),
           h('span', { className: 'ot-caret' }, open ? '▴' : '▾')),
           activeRetry
             ? h('span', { className: 'ot-aux' }, `${t('retryActive')} · ${t('attempt', { n: activeRetry.attempt })}`)
             : null),
-        open
-          ? h('div', { className: 'ot-card', role: 'group', 'aria-label': t('title') },
+        h('div', { className: 'ot-card', role: 'group', 'aria-label': t('title'), 'data-open': String(open), 'aria-hidden': !open, inert: open ? undefined : true },
             h('div', { className: 'ot-head' },
               h('span', { className: 'ot-title' }, t('title')),
               stale !== null
@@ -420,8 +420,13 @@ window.__ModuleLoader__.load({
                 h('span', {}, `${t('prefix')} `, h('b', {}, (() => {
                   const prefix = sessionStats?.prefix
                   if (prefix === null || prefix === undefined) return '—'
-                  const total = prefix.stable + prefix.tools + prefix.system + prefix.history
+                  const total = prefix.stable + prefix.tools + (prefix.toolsOrder ?? 0) + prefix.system + prefix.history
                   return total === 0 ? '—' : `${prefix.stable}/${total}`
+                })())),
+                h('span', {}, `${t('repaid')} `, h('b', {}, (() => {
+                  const repaid = sessionStats?.repaidTokens ?? 0
+                  if (repaid <= 0) return '0'
+                  return repaid >= 10_000 ? `${(repaid / 1000).toFixed(0)}k` : String(repaid)
                 })())))
               : null,
             state?.ring?.showStats !== false
@@ -436,11 +441,25 @@ window.__ModuleLoader__.load({
             sessionStats !== null && (sessionStats.bufferedRequests ?? 0) > 0
               ? h('div', { className: 'ot-note' }, t('bufferedNote', { n: sessionStats.bufferedRequests }))
               : null,
+            sessionStats !== null && (sessionStats.repaidTokens ?? 0) > 0
+              ? h('div', { className: 'ot-hint' }, t('repaidNote', {
+                n: sessionStats.repaidTokens,
+                tools: sessionStats.repaidByKind?.tools ?? 0,
+                system: sessionStats.repaidByKind?.system ?? 0,
+                history: sessionStats.repaidByKind?.history ?? 0,
+                order: sessionStats.repaidByKind?.['tools-order'] ?? 0,
+              }))
+              : null,
+            sessionStats?.lastChange
+              ? h('div', { className: 'ot-hint' }, t('lastChange', {
+                text: changeText(sessionStats.lastChange, t),
+              }))
+              : null,
             error !== null ? h('div', { className: 'ot-error' }, error) : null,
             h('div', { className: 'ot-foot' },
               h('span', {}, `${t('globalStats')} · ${state?.stats?.global?.requests ?? 0} ${t('requests')}`),
               h('button', { type: 'button', className: 'ot-link', onClick: () => setOpen(false) }, t('close'))))
-          : null)
+        )
     }
 
     return {
@@ -454,7 +473,7 @@ window.__ModuleLoader__.load({
           order: 20,
           locale: NS,
           inject: () => ({ t }),
-        }, TurboRing))
+        }, TurboMeter))
       },
     }
   },
