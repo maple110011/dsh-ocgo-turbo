@@ -2,7 +2,10 @@
   "name": "dsh-ocgo-turbo",
   "version": "0.1.0",
   "private": true,
-  "description": "OpenCode Go 加速与余量环：会话亲和、前缀缓存观测、长尾定期重试、5h/周/月余量显示",
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
+  "description": "OpenCode Go 的本地加速层：会话亲和、工具顺序归一、分车道并发闸门、首块看门狗与长尾定期重试；输入栏显示三窗口余量，浮层展示重试与缓存诊断",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -21,7 +24,7 @@
     "test"
   ],
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/*.test.mjs"
   },
   "dsh": {
     "bundle": {
