@@ -100,3 +100,16 @@ test('首块停顿：返回可重试 TIMEOUT，且不会把请求挂死', async 
   assert.equal(seen[0].reason.failure.code, 'TIMEOUT')
   assert.equal(stalls.length, 1)
 })
+test('辅助车道的改写不改变统计归属：perf 仍记在对话会话 id 上', async () => {
+  const adapter = streamingAdapter(chunks)
+  const reports = []
+  patchAdapter(adapter, ['opencode-go'], {
+    stallGapMs: 10,
+    auxPurposes: new Set(['session-title']),
+    onPerf: report => reports.push(report),
+  })
+  for await (const _ of adapter.stream({ ...request, sessionId: 'chat-9', purpose: 'session-title' })) { /* drain */ }
+  assert.match(adapter.calls[0][1].sessionId, /^ocgo-aux-/)
+  assert.equal(reports.length, 1)
+  assert.equal(reports[0].sessionId, 'chat-9')
+})

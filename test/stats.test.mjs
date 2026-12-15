@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classifyPrefix, divergenceIndex, emptyStats, fingerprint, foldRequest, formatHitPercent, presentStats } from '../lib/stats.js'
+import { classifyPrefix, describePrefixChange, divergenceIndex, emptyStats, fingerprint, foldRequest, formatHitPercent, presentStats } from '../lib/stats.js'
 import { foldPerf } from '../lib/perf.js'
 
 const request = {
@@ -109,4 +109,62 @@ test('presentStats 同时给出数值与文本，文本与 DSH 口径一致', ()
   const view = presentStats(stats)
   assert.equal(view.cacheHitRate, 0.995)
   assert.equal(view.cacheHitText, '99.5')
+})
+test('只是工具顺序变化 → tools-order（插件排序可治好，不算真破坏）', () => {
+  const previous = fingerprint({
+    ...request,
+    tools: [{ name: 'read', parameters: {} }, { name: 'bash', parameters: {} }],
+  })
+  const reordered = fingerprint({
+    ...request,
+    tools: [{ name: 'bash', parameters: {} }, { name: 'read', parameters: {} }],
+  })
+  assert.equal(classifyPrefix(previous, reordered), 'tools-order')
+  assert.equal(classifyPrefix(reordered, previous), 'tools-order')
+})
+
+test('工具顺序归一后内容指纹一致，顺序指纹不同', () => {
+  const a = fingerprint({ tools: [{ name: 'read', parameters: {} }, { name: 'bash', parameters: {} }] })
+  const b = fingerprint({ tools: [{ name: 'bash', parameters: {} }, { name: 'read', parameters: {} }] })
+  assert.equal(a.tools, b.tools)
+  assert.notEqual(a.toolsOrder, b.toolsOrder)
+})
+
+test('describePrefixChange 报出新增/删除/改动与 orderOnly', () => {
+  const previous = fingerprint({
+    tools: [{ name: 'read', parameters: {} }, { name: 'bash', parameters: {} }],
+  })
+  const reordered = fingerprint({
+    tools: [{ name: 'bash', parameters: {} }, { name: 'read', parameters: {} }],
+  })
+  const reorderChange = describePrefixChange(previous, reordered)
+  assert.equal(reorderChange.orderOnly, true)
+  assert.deepEqual(reorderChange.added, [])
+  assert.deepEqual(reorderChange.removed, [])
+
+  const edited = fingerprint({
+    tools: [
+      { name: 'read', parameters: { type: 'object', required: ['path'] } },
+      { name: 'write', parameters: {} },
+    ],
+  })
+  const editChange = describePrefixChange(previous, edited)
+  assert.equal(editChange.orderOnly, false)
+  assert.deepEqual(editChange.added, ['write'])
+  assert.deepEqual(editChange.removed, ['bash'])
+  assert.deepEqual(editChange.changed, ['read'])
+})
+
+test('重付按 usage 里的未缓存输入归因；全命中的顺序抖动记为 healed', () => {
+  const stats = emptyStats()
+  foldRequest(stats, { prefixKind: 'tools', usage: { inputTokens: 174_000, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }, ok: true })
+  foldRequest(stats, { prefixKind: 'tools-order', usage: { inputTokens: 0, outputTokens: 10, cacheReadTokens: 174_000, cacheWriteTokens: 0 }, ok: true })
+  foldRequest(stats, { prefixKind: 'first', usage: { inputTokens: 8_000, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }, ok: true })
+  const view = presentStats(stats)
+  assert.equal(view.repaidTokens, 174_000)
+  assert.equal(view.repaidByKind.tools, 174_000)
+  assert.equal(view.healed, 1)
+  assert.equal(view.prefix.toolsOrder, 1)
+  // first 是必然代价，不计入重付
+  assert.equal(view.repaidByKind.first, undefined)
 })

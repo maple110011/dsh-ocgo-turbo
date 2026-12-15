@@ -10,6 +10,16 @@
         apiKeyRef: OPENCODE_API_KEY
         baseURL: https://opencode.ai/inference/go/v1
         sessionAffinity: true
+        # 工具顺序归一：把 tools 按名字排稳。集合没变、只是注册顺序抖动时，
+        # 缓存前缀逐字节比较会整段失效；排序把这类抖动免费抹平（只改顺序）。
+        stableTools: true
+        # 这些 purpose 的辅助调用改走独立 x-opencode-session 车道：
+        # 网关按会话串行化（同 id 并发会互相排队），共享 id 时标题生成会排在
+        # 用户这一轮前面。compaction 故意不在表里——它的大前缀与对话一致，
+        # 换车道反而丢掉缓存。
+        auxLanes: [session-title, auto-review]
+        # 辅助调用自己的并发池（0 = 不限）；不与对话抢槽位。
+        auxConcurrency: 2
         # 同一账号同时最多几条流。串行化并发能显著减少「速度忽高忽低」；
         # 0 = 不限。
         concurrency: 3
