@@ -465,7 +465,16 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
-        ctx.locale.register(NS, { zh: ZH, en: EN })
+        ctx.effect(() => {
+          try {
+            return ctx.locale.register(NS, { zh: ZH, en: EN })
+          } catch (error) {
+            // 旧版本没有把字典注册交给 effect；HMR 后同名语言可能已存在。
+            // 先复用已有字典继续渲染，整页刷新后由新的 effect 正确接管与释放。
+            if (error instanceof Error && error.message.includes('already has locale')) return () => {}
+            throw error
+          }
+        }, 'ocgo-turbo: dictionaries')
         const t = ctx.locale.bind(NS)
         ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',

@@ -28,7 +28,7 @@ lib/stats.js        前缀指纹、缓存分类、TTFB/usage 归并
 lib/quota.js        GET {baseURL}/usage 的严格解析
 lib/journal.js      inflight + journal 落盘（$DSH_HOME/storages/ocgo-turbo）
 cordis.patch.yml    插件行与全部参数
-test/               47 个 node:test 用例
+test/               48 个 node:test 用例
 ```
 
 ## 接口

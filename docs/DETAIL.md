@@ -173,7 +173,7 @@ curl -s "http://127.0.0.1:3080/ocgo-turbo/state?session=<session-id>"
 | 前缀分类 | 修正为「上一轮是否为这一轮的前缀」后：18 次 stable、0 次 history |
 | Turbo 余量徽章 | 输入栏下方显示 5 小时/每周/每月百分比；点击后浮层详情（重试/前缀/余量/重置倒计时）已渲染，输入区高度不变 |
 | DSH 适配 | `0.3.0-rc.1`：插件行 `active`，`/ocgo-turbo/state` 返回 200，Turbo 浮层与长尾重试在真实会话中工作 |
-| 单元测试 | `node --test test/*.test.mjs` 47/47 通过 |
+| 单元测试 | `node --test test/*.test.mjs` 48/48 通过 |
 
 ## 9. 已知边界
 
